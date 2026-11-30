@@ -4,6 +4,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{listings}
 \setlength{\textwidth}{16.6cm}
 \setlength{\oddsidemargin}{-0.34cm}
@@ -24,15 +25,23 @@
   breaklines=true,
   columns=fullflexible,
   keepspaces=true,
+  showstringspaces=false,
   literate={é}{{\'e}}1 {à}{{\`a}}1
 }
 
 \title{Adapter un réseau pour atteindre une distribution stationnaire cible}
 \author{Matis GILLET et Livio GUARNERI}
-\date{Projet d'optimisation linéaire}
+\date{Méthodes d'optimisation -- Projet d'optimisation linéaire\\
+Année académique 2026--2027}
 
 \begin{document}
 \maketitle
+
+\section*{Introduction}
+On cherche à modifier le moins possible une chaîne de Markov \(G\) pour
+qu'elle admette une distribution stationnaire cible \(\widehat\mu\). Les
+données sont \(n=200\) villes du réseau routier \texttt{road}, numérotées de
+\(1\) à \(n\). On prend \(\varepsilon=0{,}1\), sauf pour la question~8.
 
 \section{Modélisation}
 On part du problème donné dans l'énoncé :
@@ -51,7 +60,6 @@ La distribution cible et les positions autorisées sont :
  \qquad
  \Omega=\{(i,j):G_{ij}>0\text{ ou }i=j\}.
 \]
-On prend \(\varepsilon=0{,}1\), sauf pour la question 8.
 
 \medskip
 \noindent\textbf{Étape 1 : garder les positions autorisées.}\par\nobreak\smallskip
@@ -113,13 +121,18 @@ On obtient :
  &&(i,j)\in\Omega,\\
  &t_{ij}+\Delta^+_{ij}-\Delta^-_{ij}-C_{ij}=0
  &&(i,j)\in\Omega,\\
- &\Delta^+_{ij}=\Delta^-_{ij}=0 &&(i,j)\notin\Omega,\\
  &\Delta^+,\Delta^-,A,B,C\geq0,\quad t_{ij}\geq0.
 \end{align*}
-Les variables \(t\), \(\Delta^+\), \(\Delta^-\), \(A\), \(B\) et \(C\)
-sont définies sur \(\Omega\). On prend leurs autres entrées égales à zéro
-pour écrire les équations avec des matrices. Le vecteur \(x\) rassemble
-les six familles de variables sur \(\Omega\).
+Les six familles de variables sont définies sur \(\Omega\), avec
+\(m=|\Omega|=672\). On les regroupe dans
+\[
+ x=(t,\Delta^+,\Delta^-,A,B,C)\in\mathbb R^{6m},
+ \qquad 6m=4032\text{ variables},\qquad x\geq0.
+\]
+L'objectif est \(c^\top x\) avec \(c=(1,\dots,1,0,\dots,0)\) : \(1\) pour
+les \(m\) variables \(t\), \(0\) pour les autres. Les contraintes
+\(\mathcal Ax=b\) rassemblent les \(3m+2n=2416\) équations ci-dessus, donc
+\(\mathcal A\in\mathbb R^{2416\times4032}\).
 
 \section{Implémentation}
 Étapes du code en annexe :
@@ -132,6 +145,10 @@ les six familles de variables sur \(\Omega\).
 \end{enumerate}
 Pour compter, on considère comme nulle toute valeur dont la valeur
 absolue est inférieure ou égale à \(10^{-9}\).
+
+Comme on ne garde que les positions de \(\Omega\), le problème a \(4032\)
+variables et \(2416\) contraintes, au lieu de \(6n^2=240\,000\) variables si
+toutes les entrées de \(\Delta\) étaient des inconnues.
 
 \section{Vérification}
 Pour \(\varepsilon=0{,}1\), on obtient
@@ -163,36 +180,43 @@ Condition demandée & Mesure & Résultat\\
 Les conditions sont vérifiées à la précision du calcul près.
 
 \section{Visualisation et interprétation}
-La figure~\ref{fig:distributions} compare \(\mu\) et \(\widehat\mu\).
-La cible est plus uniforme : les valeurs élevées diminuent et les valeurs
-faibles augmentent.
-\begin{figure}[htbp]
+La figure~\ref{fig:distributions} compare \(\mu\) et \(\widehat\mu\), villes
+triées par \(\mu_i\) décroissant. La cible est plus uniforme : elle rapproche
+chaque valeur de la moyenne. Elle diminue donc pour les villes très visitées
+(au-dessus de la moyenne) et augmente pour les \(136\) villes peu visitées
+(en dessous de la moyenne).
+\begin{figure}[H]
  \centering
  \includegraphics[width=.72\linewidth]{comparaison_distributions.png}
- \caption{Distributions initiale et cible pour \(\varepsilon=0{,}1\).}
+ \caption{Distributions initiale et cible pour \(\varepsilon=0{,}1\), villes
+ triées par \(\mu_i\) décroissant.}
  \label{fig:distributions}
 \end{figure}
 Le tableau~\ref{tab:transitions} montre les plus grandes modifications.
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \begin{tabular}{lrrr}
 \toprule
 Transition & \(G_{ij}\) & \(\Delta^*_{ij}\) & \(\widehat G_{ij}\)\\
 \midrule
-Brenner \((64)\to\) Innsbruck \((63)\) & 0,5000 & \(-0,3130\) & 0,1870\\
-Brenner \((64)\to\) Brenner \((64)\) & 0,0000 & \(+0,3130\) & 0,3130\\
-Nagykanizsa \((120)\to\) Zagreb \((122)\) & 0,3333 & \(-0,2411\) & 0,0922\\
-Maastricht \((4)\to\) Maastricht \((4)\) & 0,0000 & \(+0,2396\) & 0,2396\\
-Maastricht \((4)\to\) Liège \((5)\) & 0,5000 & \(-0,2396\) & 0,2604\\
+Brenner \((64)\to\) Innsbruck \((63)\) & 0,5000 & \(-0{,}3130\) & 0,1870\\
+Brenner \((64)\to\) Brenner \((64)\) & 0,0000 & \(+0{,}3130\) & 0,3130\\
+Nagykanizsa \((120)\to\) Zagreb \((122)\) & 0,3333 & \(-0{,}2411\) & 0,0922\\
+Maastricht \((4)\to\) Maastricht \((4)\) & 0,0000 & \(+0{,}2396\) & 0,2396\\
+Maastricht \((4)\to\) Liège \((5)\) & 0,5000 & \(-0{,}2396\) & 0,2604\\
 \bottomrule
 \end{tabular}
 \caption{Transitions les plus fortement modifiées.}
 \label{tab:transitions}
-\smallskip
-
-Exemple : la probabilité d'aller de Brenner à Innsbruck diminue de
-\(0{,}313\). Celle de rester à Brenner augmente de \(0{,}313\).
 \end{table}
+
+Ces modifications suivent le même mécanisme : une petite ville (Brenner,
+Maastricht : 2 routes) diminue sa transition vers un carrefour (Innsbruck,
+Liège : 5 routes) et reçoit une boucle, qui n'existait pas dans \(G\). Depuis
+Brenner, la probabilité d'aller à Innsbruck passe de \(0{,}5\) à \(0{,}187\)
+et celle de rester à Brenner de \(0\) à \(0{,}313\). Le marcheur reste plus
+longtemps dans les petites villes et va moins vers les carrefours, ce qui
+rend la distribution plus uniforme.
 
 \section{Parcimonie}
 On trouve \(265\) modifications non nulles sur \(672\) positions
@@ -202,20 +226,30 @@ autorisées. Le pourcentage est :
 \]
 Donc \(60{,}57\,\%\) des positions autorisées ne changent pas. La
 solution est relativement creuse : plus de la moitié des positions ne
-changent pas. On compte aussi les positions diagonales.
+changent pas. Ces \(265\) modifications comprennent \(210\) transitions
+existantes (sur \(472\)) et \(55\) boucles ajoutées (sur \(200\) positions
+diagonales). Seules \(92\) des \(200\) villes ont leur ligne modifiée.
 
 La norme \(\ell_1\) favorise les solutions creuses. Mais elle ne garantit
 pas le plus petit nombre possible de modifications.
 
 \section{Sommet du polyèdre}
-Un sommet est un « coin » du polyèdre des solutions admissibles.
-On veut savoir si la solution trouvée par le solveur est un de ces coins.
+\textbf{Résultat du cours.} Pour un point d'un polyèdre, être un sommet ou
+être une solution admissible de base est équivalent. Une solution
+admissible est de base s'il y a, en ce point, autant de contraintes actives
+linéairement indépendantes que de variables.
 
-\textbf{Critère du cours.} En forme standard, le polyèdre est
+\textbf{Critère en forme standard.} Le polyèdre est
 \[
  P=\{x:\mathcal A x=b,\ x\geq0\}.
 \]
-Pour une solution qui respecte les contraintes :
+En un point \(x\in P\), les contraintes actives sont les égalités
+\(\mathcal Ax=b\) et les contraintes \(x_k\geq0\) des variables nulles. Ces
+dernières fixent les variables nulles ; il y a donc assez de contraintes
+actives indépendantes si et seulement si \(\mathcal Ax=b\) détermine les
+variables positives de façon unique, c'est-à-dire si les colonnes de
+\(\mathcal A\) associées aux variables positives sont linéairement
+indépendantes. D'où la méthode :
 \begin{enumerate}
  \item On repère les variables positives dans \(x\).
  \item On garde les colonnes de \(\mathcal A\) liées à ces variables.
@@ -268,20 +302,33 @@ Une modification est comptée si sa valeur absolue dépasse \(10^{-9}\).
  \label{fig:sensibilite}
 \end{figure}
 \begin{itemize}
- \item Coût : \(6{,}0336\to99{,}1087\). Il augmente quand la cible
- devient plus uniforme.
- \item Nombre : \(266\to350\) globalement, mais \(266\to265\) entre
- \(0{,}05\) et \(0{,}10\).
- \item La somme mesure la taille des modifications, pas leur nombre.
- Ce nombre peut changer si on trouve une autre solution optimale.
+ \item \textbf{Coût.} Il passe de \(6{,}03\) à \(99{,}11\) et croît presque
+ proportionnellement à \(\varepsilon\) : \(\|\Delta^*\|_1/\varepsilon\) reste
+ entre \(121\) et \(136\). C'est logique, car l'écart à corriger,
+ \(\widehat\mu-\mu=\varepsilon\bigl(\frac{\mathbf 1}{n}-\mu\bigr)\), est
+ proportionnel à \(\varepsilon\).
+ \item \textbf{Ordre de grandeur.} Chaque ligne de \(G\) et de \(\widehat G\)
+ somme à \(1\), donc \(\|\Delta\|_1\leq2n=400\). Pour \(\varepsilon=0{,}1\),
+ on modifie \(3\,\%\) de ce maximum ; pour \(\varepsilon=0{,}75\), environ
+ \(25\,\%\).
+ \item \textbf{Nombre de modifications.} Il passe de \(266\) (\(39{,}6\,\%\)
+ de \(\Omega\)) à \(350\) (\(52{,}1\,\%\)) : plus la cible est uniforme, plus
+ il faut toucher de transitions, et moins la solution est creuse. La légère
+ baisse \(266\to265\) entre \(0{,}05\) et \(0{,}1\) vient de ce que ce nombre
+ n'est pas minimisé : la norme \(\ell_1\) mesure la taille des
+ modifications, pas leur nombre, et plusieurs solutions optimales peuvent
+ avoir des nombres différents.
 \end{itemize}
+Imposer une distribution de plus en plus uniforme coûte donc de plus en plus
+cher : les modifications sont plus grandes et touchent une plus grande partie
+du réseau.
 
 \clearpage
 \appendix
 \section{Code de résolution}
-Le fichier de données doit être à côté de \texttt{projet\_markov.py}. Pour enregistrer
-la première figure, lancer le code depuis la racine du dépôt. Le code
-calcule aussi les cinq résultats de sensibilité et enregistre leur figure.
+Le fichier \texttt{data\_small\_roads.mat} doit se trouver dans le même
+dossier que \texttt{projet\_markov.py}. Le script affiche tous les résultats
+numériques du rapport et enregistre les deux figures dans ce dossier.
 \lstinputlisting[language=Python]{projet_markov.py}
 
 \end{document}

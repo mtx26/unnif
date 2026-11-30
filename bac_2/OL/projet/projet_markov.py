@@ -1,15 +1,20 @@
-from scipy.optimize import linprog
-import numpy as np
-import math
-import matplotlib.pyplot as plt
-from scipy.io import loadmat
 from pathlib import Path
 
-fichier = Path(__file__).parent / "data_small_roads (1).mat"
+import matplotlib.pyplot as plt
+import numpy as np
+from scipy.io import loadmat
+from scipy.optimize import linprog
+
+fichier = Path(__file__).parent / "data_small_roads.mat"
 donnees = loadmat(fichier)
 
 G = donnees["G"].toarray()
 mu = donnees["mu"].ravel()
+noms = [str(np.ravel(nom)[0]) for nom in donnees["city_names"].ravel()]
+n = G.shape[0]
+degres = np.count_nonzero(G, axis=1)
+tolerance = 1e-9  # en dessous de ce seuil, une valeur est consideree comme nulle
+
 
 def resoudre(epsilon):
     n = G.shape[0]
@@ -22,7 +27,7 @@ def resoudre(epsilon):
                 omega.append((i, j))
 
     m = len(omega)
-    # Variables : T, delta_plus, delta_moins, A, B, C.
+    # Variables : T, delta_plus, delta_moins, A, B, C (A, B, C : variables d'ecart).
     c = [1] * m + [0] * (5 * m)
     A_eq = []
     b_eq = []
@@ -91,115 +96,107 @@ def resoudre(epsilon):
     return resultat, omega, mu_cible, matrice_contraintes
 
 
+# Donnees
+print(f"n = {n} villes, {np.count_nonzero(G)} transitions non nulles, "
+      f"{np.count_nonzero(np.diag(G))} boucles")
+print(f"Villes sous la moyenne : {np.count_nonzero(mu < 1 / n)}")
+
+# Questions 3 et 4 : resolution et verification pour epsilon = 0,1
 epsilon = 0.1
 resultat, omega, mu_cible, matrice_contraintes = resoudre(epsilon)
-n = G.shape[0]
 m = len(omega)
+print(f"\n|Omega| = {m}, variables = {6 * m}, contraintes = {matrice_contraintes.shape[0]}")
+print(f"Valeur optimale : {resultat.fun:.4f}")
 
-
-#calcul de delta à partir de la solution optimale avec la methode linprog
+# Calcul de delta a partir de la solution optimale
 delta = np.zeros((n, n))
 for k in range(m):
     i, j = omega[k]
     delta[i, j] = resultat.x[m + k] - resultat.x[2 * m + k]
+G_chapeau = G + delta
 
+erreur_lignes = np.max(np.abs(G_chapeau.sum(axis=1) - 1))
+erreur_stationnarite = np.max(np.abs(mu_cible @ G_chapeau - mu_cible))
+print(f"min G_chapeau : {G_chapeau.min():.3g}")
+print(f"Erreur sur les sommes de lignes : {erreur_lignes:.3g}")
+print(f"Erreur de stationnarite : {erreur_stationnarite:.3g}")
+if G_chapeau.min() < -tolerance or max(erreur_lignes, erreur_stationnarite) > tolerance:
+    raise ValueError("G_chapeau ne verifie pas les conditions demandees.")
 
-g_v = G + delta
-tolerance = 1e-9
-
-# 1. Les probabilites doivent etre positives ou nulles.
-minimum = g_v.min()
-if minimum < -tolerance:
-    raise ValueError("La matrice de transition modifiée contient des éléments négatifs.")
-
-# 2. La somme de chaque ligne doit etre egale a 1.
-for i in range(n):
-    somme = g_v[i, :].sum()
-    if not math.isclose(somme, 1, abs_tol=tolerance, rel_tol=0):
-        raise ValueError(f"La ligne {i} de la matrice de transition modifiée ne somme pas à 1.")
-
-# 3. La distribution cible doit etre stationnaire pour G + delta.
-mu_cible_T = mu_cible.reshape(1, n)  # mu_cible transposée sous forme de matrice 1 x n
-mu_cible_T_G = mu_cible_T @ g_v
-erreur_stationnarite = np.max(np.abs(mu_cible_T_G - mu_cible_T))
-if not np.allclose(mu_cible_T_G, mu_cible_T, atol=tolerance, rtol=0):
-    raise ValueError("La distribution cible n'est pas stationnaire.")
-
-print("Valeur optimale :", resultat.fun)
-print("G :")
-print(G)
-print("Delta :")
-print(delta)
-print("Matrice de transition modifiee G + Delta :")
-print(g_v)
-print("Distribution initiale :", mu)
-print("Distribution cible :", mu_cible)
-
-transitions_modifiees = [
-    (i, j) for i, j in omega if abs(delta[i, j]) > tolerance
-]
+# Question 5 : transitions les plus modifiees
+transitions_modifiees = [(i, j) for i, j in omega if abs(delta[i, j]) > tolerance]
 transitions_modifiees.sort(key=lambda position: abs(delta[position]), reverse=True)
+print("\nTransitions les plus modifiees (villes numerotees de 1 a n) :")
+for i, j in transitions_modifiees[:5]:
+    print(f"  {noms[i]} ({i + 1}, {degres[i]} routes) -> {noms[j]} ({j + 1}, {degres[j]} routes) : "
+          f"G = {G[i, j]:.4f}, Delta = {delta[i, j]:+.4f}, G_chapeau = {G_chapeau[i, j]:.4f}")
 
-
+# Question 6 : parcimonie
 nombre_modifiees = len(transitions_modifiees)
-print(f"Nombre de transitions modifiees : {nombre_modifiees}")
-print(f"Pourcentage : {100 * nombre_modifiees / len(omega)}%")
+boucles = 0
+for i, j in transitions_modifiees:
+    if i == j:
+        boucles += 1
+lignes_modifiees = len({i for i, j in transitions_modifiees})
+print(f"\nTransitions modifiees : {nombre_modifiees} / {m} = {100 * nombre_modifiees / m:.2f} %")
+print(f"  dont {nombre_modifiees - boucles} transitions existantes et {boucles} boucles ajoutees")
+print(f"  {lignes_modifiees} lignes modifiees sur {n}")
 
-# Verification du sommet pour la solution de la forme standard.
-solution = resultat.x
-
-# On garde les colonnes correspondant aux variables positives.
-indices_positifs = np.flatnonzero(solution > tolerance)
+# Question 7 : on garde les colonnes correspondant aux variables positives.
+indices_positifs = np.flatnonzero(resultat.x > tolerance)
 nombre_positives = len(indices_positifs)
-colonnes_positives = matrice_contraintes[:, indices_positifs]
-
-if nombre_positives == 0:
-    rang = 0
-else:
-    rang = np.linalg.matrix_rank(colonnes_positives)
-
-print(f"Variables positives : {nombre_positives}")
+rang = np.linalg.matrix_rank(matrice_contraintes[:, indices_positifs])
+print(f"\nVariables positives : {nombre_positives}")
 print(f"Rang des colonnes correspondantes : {rang}")
 if rang == nombre_positives:
     print("La solution est un sommet, a la precision numerique pres.")
 else:
     print("Le critere numerique de sommet n'est pas verifie.")
 
-etats = np.arange(1, n + 1)
-plt.plot(etats, mu, label="Distribution initiale")
-plt.plot(etats, mu_cible, label="Distribution cible")
-plt.xlabel("Etat")
-plt.ylabel("Proportion stationnaire")
-plt.title("Comparaison des distributions")
+# Figure 1 : distributions initiale et cible, villes triees par mu decroissant
+ordre = np.argsort(-mu, kind="stable")
+rangs = np.arange(1, n + 1)
+plt.figure(figsize=(8, 3.4))
+plt.plot(rangs, mu[ordre], drawstyle="steps-mid", label=r"$\mu$ (initiale)")
+plt.plot(rangs, mu_cible[ordre], drawstyle="steps-mid",
+         label=r"$\widehat{\mu}$ (cible, $\varepsilon = 0{,}1$)")
+plt.axhline(1 / n, color="gray", linestyle="--", linewidth=1, label="moyenne")
+plt.xlabel(r"Villes triées par $\mu_i$ décroissant")
+plt.ylabel("Probabilité stationnaire")
 plt.legend()
+plt.grid(True, alpha=0.3)
 plt.tight_layout()
-plt.savefig(fichier.parent / "comparaison_distributions.png")
+plt.savefig(fichier.parent / "comparaison_distributions.png", dpi=150)
 
-# Sensibilite : on change la cible et on resout pour chaque epsilon.
+# Question 8 : sensibilite a la cible
 epsilons = [0.05, 0.1, 0.25, 0.5, 0.75]
 couts = []
 nombres_modifies = []
+print()
 for epsilon_test in epsilons:
     resultat_test = resoudre(epsilon_test)[0]
     modifications = resultat_test.x[m:2 * m] - resultat_test.x[2 * m:3 * m]
     nombre = np.count_nonzero(np.abs(modifications) > tolerance)
     couts.append(resultat_test.fun)
     nombres_modifies.append(nombre)
-    print(f"Epsilon : {epsilon_test} | Cout : {resultat_test.fun:.4f} | Transitions modifiees : {nombre}")
+    print(f"Epsilon : {epsilon_test} | Cout : {resultat_test.fun:.4f} | "
+          f"Cout / epsilon : {resultat_test.fun / epsilon_test:.1f} | "
+          f"Transitions modifiees : {nombre} ({100 * nombre / m:.1f} %)")
 
+# Figure 2 : cout optimal et nombre de transitions modifiees selon epsilon
 plt.figure(figsize=(9, 3.2))
 
 plt.subplot(1, 2, 1)
 plt.plot(epsilons, couts, "o-")
-plt.xlabel("Epsilon")
-plt.ylabel("Somme des modifications")
+plt.xlabel(r"$\varepsilon$")
+plt.ylabel(r"$\|\Delta^*\|_1$")
 plt.grid(True)
 
 plt.subplot(1, 2, 2)
 plt.plot(epsilons, nombres_modifies, "o-")
-plt.xlabel("Epsilon")
-plt.ylabel("Transitions modifiees")
+plt.xlabel(r"$\varepsilon$")
+plt.ylabel("Transitions modifiées")
 plt.grid(True)
 
 plt.tight_layout()
-plt.savefig(fichier.parent / "sensibilite_rapport.png")
+plt.savefig(fichier.parent / "sensibilite_rapport.png", dpi=150)
